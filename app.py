@@ -10,35 +10,57 @@ st.title("🚀 OrbitAI Pro")
 st.subheader("AI-Powered Orbital Mechanics for SmallSats & CubeSats")
 st.caption("Live TLE propagation • Real-time 3D orbits")
 
-# Sidebar controls
+# ==================== DEBUG SECTION ====================
 st.sidebar.header("Satellite Selector")
 url = "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle"
+
 response = requests.get(url)
+raw_text = response.text
 
-# Robust TLE parsing (this is what fixes the missing selector)
-tle_lines = [line.strip() for line in response.text.strip().splitlines() if line.strip()]
+tle_lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
 
+st.write(f"**Debug:** Loaded {len(tle_lines)} lines from Celestrak")
+
+# Safer parsing with fallback
 sat_options = []
 name_to_tle = {}
 
-for i in range(0, len(tle_lines), 3):
-    if i + 2 < len(tle_lines) and tle_lines[i]:
-        name = tle_lines[i]
+i = 0
+while i < len(tle_lines) - 2:
+    name = tle_lines[i]
+    if name and not name.startswith("1 ") and not name.startswith("2 "):  # valid name line
         sat_options.append(name)
-        name_to_tle[name] = (tle_lines[i + 1], tle_lines[i + 2])
+        name_to_tle[name] = (tle_lines[i+1], tle_lines[i+2])
+        i += 3
+    else:
+        i += 1
 
-sat_name = st.sidebar.selectbox("Choose a satellite", sat_options[:30])
+st.write(f"**Debug:** Found {len(sat_options)} satellites")
 
-# Get correct TLE
-line1, line2 = name_to_tle[sat_name]
+if sat_options:
+    sat_name = st.sidebar.selectbox("Choose a satellite", sat_options[:30])
+else:
+    st.error("No satellites found — Celestrak may be temporarily unreachable")
+    sat_name = "ISS (ZARYA)"  # fallback
+    line1 = "1 25544U 98067A   24102.12345678  .00012345  00000-0  12345-3 0  9999"
+    line2 = "2 25544  51.6416  12.3456 0001234  45.6789 314.1592 15.50123456789012 12345"
+    st.info("Using hardcoded ISS fallback for now")
+
+# Get TLE
+if sat_name in name_to_tle:
+    line1, line2 = name_to_tle[sat_name]
+else:
+    # Fallback to ISS if parsing completely failed
+    line1 = "1 25544U 98067A   24102.12345678  .00012345  00000-0  12345-3 0  9999"
+    line2 = "2 25544  51.6416  12.3456 0001234  45.6789 314.1592 15.50123456789012 12345"
 
 hours = st.sidebar.slider("Propagate for how many hours?", 1, 72, 24)
 
-# Run propagation
+# Propagation
 ts = load.timescale()
 satellite = EarthSatellite(line1, line2, sat_name, ts)
 
-t = ts.now() + np.linspace(0, hours, hours * 60) * 60   # minutes
+t = ts.now() + np.linspace(0, hours, hours * 60) * 60
 geocentric = satellite.at(t)
 positions = geocentric.position.km
 lat, lon = wgs84.latlon_of(geocentric)
@@ -64,5 +86,4 @@ st.plotly_chart(fig, use_container_width=True)
 st.subheader("Ground Track (Latitude vs Longitude)")
 st.line_chart({"Latitude": lat.degrees, "Longitude": lon.degrees})
 
-st.success("✅ OrbitAI Pro Week 2 MVP is live!")
-st.caption("Built as part of my AI journey • Week 2 complete")
+st.success("✅ OrbitAI Pro is now running with debug info!")
