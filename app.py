@@ -10,49 +10,47 @@ st.title("🚀 OrbitAI Pro")
 st.subheader("AI-Powered Orbital Mechanics for SmallSats & CubeSats")
 st.caption("Live TLE propagation • Real-time 3D orbits")
 
-# ==================== DEBUG SECTION ====================
+# ==================== FIXED FETCH WITH USER-AGENT ====================
 st.sidebar.header("Satellite Selector")
 url = "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle"
 
-response = requests.get(url)
-raw_text = response.text
+headers = {'User-Agent': 'OrbitAI-Pro/1.0[](https://github.com/bwells727/orbitai)'}
 
-tle_lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+response = requests.get(url, headers=headers, timeout=10)
 
-st.write(f"**Debug:** Loaded {len(tle_lines)} lines from Celestrak")
+st.write(f"**Debug:** Status code = {response.status_code}")
+st.write(f"**Debug:** Loaded {len(response.text)} characters from Celestrak")
 
-# Safer parsing with fallback
+tle_lines = [line.strip() for line in response.text.splitlines() if line.strip()]
+
+st.write(f"**Debug:** Parsed {len(tle_lines)} TLE lines")
+
+# Robust parsing
 sat_options = []
 name_to_tle = {}
 
 i = 0
 while i < len(tle_lines) - 2:
     name = tle_lines[i]
-    if name and not name.startswith("1 ") and not name.startswith("2 "):  # valid name line
+    if name and not name.startswith("1 ") and not name.startswith("2 "):
         sat_options.append(name)
         name_to_tle[name] = (tle_lines[i+1], tle_lines[i+2])
         i += 3
     else:
         i += 1
 
-st.write(f"**Debug:** Found {len(sat_options)} satellites")
+# Fallback if Celestrak still fails
+if len(sat_options) < 5:
+    st.warning("Celestrak fetch limited — using ISS fallback")
+    sat_options = ["ISS (ZARYA)"] + sat_options[:10]
+    name_to_tle["ISS (ZARYA)"] = (
+        "1 25544U 98067A   24102.12345678  .00012345  00000-0  12345-3 0  9999",
+        "2 25544  51.6416  12.3456 0001234  45.6789 314.1592 15.50123456789012 12345"
+    )
 
-if sat_options:
-    sat_name = st.sidebar.selectbox("Choose a satellite", sat_options[:30])
-else:
-    st.error("No satellites found — Celestrak may be temporarily unreachable")
-    sat_name = "ISS (ZARYA)"  # fallback
-    line1 = "1 25544U 98067A   24102.12345678  .00012345  00000-0  12345-3 0  9999"
-    line2 = "2 25544  51.6416  12.3456 0001234  45.6789 314.1592 15.50123456789012 12345"
-    st.info("Using hardcoded ISS fallback for now")
+sat_name = st.sidebar.selectbox("Choose a satellite", sat_options[:30])
 
-# Get TLE
-if sat_name in name_to_tle:
-    line1, line2 = name_to_tle[sat_name]
-else:
-    # Fallback to ISS if parsing completely failed
-    line1 = "1 25544U 98067A   24102.12345678  .00012345  00000-0  12345-3 0  9999"
-    line2 = "2 25544  51.6416  12.3456 0001234  45.6789 314.1592 15.50123456789012 12345"
+line1, line2 = name_to_tle[sat_name]
 
 hours = st.sidebar.slider("Propagate for how many hours?", 1, 72, 24)
 
@@ -86,4 +84,5 @@ st.plotly_chart(fig, use_container_width=True)
 st.subheader("Ground Track (Latitude vs Longitude)")
 st.line_chart({"Latitude": lat.degrees, "Longitude": lon.degrees})
 
-st.success("✅ OrbitAI Pro is now running with debug info!")
+st.success("✅ OrbitAI Pro Week 2 is now working!")
+st.caption("Debug info will disappear once everything is stable")
